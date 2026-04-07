@@ -1,13 +1,13 @@
-# main.py
+# app.py
 import cv2
 import time
 import streamlit as st
 import pandas as pd
 from collections import deque
 from datetime import datetime
-from modules.detector import FaceDetector
-from modules.classifier import EmotionClassifier
-from modules.database import EmotionLogger
+from modules.face_detector import FaceDetector
+from modules.emotion_classifier import EmotionClassifier
+from modules.emotion_logger import EmotionLogger
 from modules.landmark_analyzer import LandmarkAnalyzer
 from modules.face_tracker import FaceTracker
 
@@ -65,6 +65,9 @@ with st.sidebar:
     negative_alert_sec = st.slider("부정 감정 알림 (초)", 30, 300, 60, 10)
     face_margin = st.slider("얼굴 마진", 0.0, 0.50, 0.25, 0.05)
     blur_threshold = st.slider("블러 임계값", 10.0, 150.0, 50.0, 5.0)
+
+    st.divider()
+    debug_mode = st.checkbox("디버그 모드", value=False, help="각 모델의 raw 예측 결과를 표시합니다")
 
     st.divider()
     st.header("세션")
@@ -132,6 +135,7 @@ status_placeholder = st.empty()
 alert_placeholder = st.empty()
 transition_placeholder = st.empty()
 chart_placeholder = st.empty()
+debug_placeholder = st.empty()
 
 
 def is_blurry(image, threshold):
@@ -140,22 +144,20 @@ def is_blurry(image, threshold):
 
 
 def combine_emotion(model_emotion, model_confidence, prob_dict, landmark_correction):
+    # 랜드마크 보정이 없으면 모델 결과 사용
     if landmark_correction is None:
         return model_emotion
 
+    # 모델과 랜드마크가 일치하면 확정
     if model_emotion == landmark_correction:
         return model_emotion
 
-    if model_emotion != 'Neutral' and model_confidence >= 0.4:
+    # 랜드마크 보정을 우선: 모델 신뢰도가 높을 때만 모델 결과 사용
+    if model_emotion != 'Neutral' and model_confidence >= 0.55:
         return model_emotion
 
-    if landmark_correction in prob_dict and prob_dict[landmark_correction] >= 0.15:
-        return landmark_correction
-
-    if model_confidence < 0.5:
-        return landmark_correction
-
-    return model_emotion
+    # 그 외에는 랜드마크 보정을 신뢰
+    return landmark_correction
 
 
 def find_nearest_landmark(landmark_faces, cx, cy):
@@ -224,6 +226,7 @@ if run:
 
                 matched_faces = tracker.update(faces)
                 active_alerts = []
+                debug_faces = []
 
                 for (face_id, (x, y, w, h, left_eye, right_eye)) in matched_faces:
                     # 마진 추가
@@ -249,6 +252,7 @@ if run:
                     face_cy = y + h // 2
                     matched_lm = find_nearest_landmark(landmark_faces, face_cx, face_cy)
                     correction = matched_lm['correction'] if matched_lm else None
+                    lm_deltas = matched_lm.get('deltas') if matched_lm else None
 
                     # 고개 방향에 따른 신뢰도 페널티 계산
                     pose_penalty = 1.0
@@ -273,12 +277,37 @@ if run:
                         if is_blurry(face_img, blur_threshold):
                             emotion = tracker.get_smoothed_emotion(face_id)
                         else:
-                            raw_emotion, confidence, prob_dict = classifier.predict(face_img)
+                            if debug_mode:
+                                raw_emotion, confidence, prob_dict, dbg = classifier.predict(face_img, detail=True)
+                            else:
+                                raw_emotion, confidence, prob_dict = classifier.predict(face_img)
+                                dbg = None
                             confidence *= pose_penalty  # 고개 방향 페널티 적용
                             combined = combine_emotion(raw_emotion, confidence, prob_dict, correction)
 
-                            if confidence >= confidence_threshold:
-                                ev = tracker.add_emotion(face_id, combined, confidence)
+                            if debug_mode and dbg:
+                                delta_str = '-'
+                                if lm_deltas:
+                                    delta_str = (
+                                        f"eye:{lm_deltas['eye_openness']:+.3f} "
+                                        f"brow:{lm_deltas['brow_height']:+.3f} "
+                                        f"mouth:{lm_deltas['mouth_openness']:+.3f} "
+                                        f"curve:{lm_deltas['mouth_curve']:+.3f}"
+                                    )
+                                debug_faces.append({
+                                    'id': face_id,
+                                    'hs': f"{dbg['hs_top']} ({dbg['hs_conf']:.0%})",
+                                    'model_conf': f"{confidence:.0%}",
+                                    'landmark': correction or '-',
+                                    'deltas': delta_str,
+                                    'final': combined,
+                                })
+
+                            # 랜드마크 보정이 적용됐으면 신뢰도 체크 무시
+                            landmark_applied = correction is not None and combined == correction
+                            if landmark_applied or confidence >= confidence_threshold:
+                                effective_conf = max(confidence, 0.5) if landmark_applied else confidence
+                                ev = tracker.add_emotion(face_id, combined, effective_conf)
 
                                 if ev['transition']:
                                     from_e, to_e = ev['transition']
@@ -411,6 +440,16 @@ if run:
                     pivot = df.groupby(['time', 'face'])['score'].mean().reset_index()
                     pivot = pivot.pivot(index='time', columns='face', values='score').fillna(0)
                     chart_placeholder.line_chart(pivot, height=200)
+
+                # 디버그 패널
+                if debug_mode and debug_faces:
+                    lines = ["| Face | HSEmotion | 신뢰도 | 랜드마크 보정 | 델타값 | 최종 |",
+                             "|------|-----------|--------|--------------|--------|------|"]
+                    for d in debug_faces:
+                        lines.append(
+                            f"| #{d['id']} | {d['hs']} | {d['model_conf']} | {d['landmark']} | {d['deltas']} | **{d['final']}** |"
+                        )
+                    debug_placeholder.markdown("\n".join(lines))
 
         finally:
             logger.flush()

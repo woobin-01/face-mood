@@ -221,6 +221,7 @@ class LandmarkAnalyzer:
             face_results.append({
                 'center': center,
                 'correction': correction,
+                'deltas': deltas,
                 'yaw': yaw,
                 'pitch': pitch,
                 'ear': ear,
@@ -236,7 +237,11 @@ class LandmarkAnalyzer:
         mouth_open = deltas['mouth_openness']
         curve = deltas['mouth_curve']
 
-        if curve < -0.08:
+        # 입꼬리 올라감 → Happy
+        if curve < -0.035:
+            return 'Happy'
+        # 눈 찡그림 + 입꼬리 살짝 올라감 → 웃음 (눈웃음)
+        if eye < -0.06 and curve < -0.01:
             return 'Happy'
 
         if eye > 0.05 and mouth_open > 0.1 and brow > 0.02:
@@ -250,5 +255,9 @@ class LandmarkAnalyzer:
 
         if eye > 0.05 and brow > 0.03 and abs(mouth_open) < 0.08:
             return 'Fear'
+
+        # 모든 변화가 작으면 Neutral
+        if abs(eye) < 0.06 and abs(brow) < 0.025 and abs(mouth_open) < 0.06 and abs(curve) < 0.035:
+            return 'Neutral'
 
         return None
