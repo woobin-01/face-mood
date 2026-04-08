@@ -5,9 +5,9 @@ import streamlit as st
 import pandas as pd
 from collections import deque
 from datetime import datetime
-from modules.face_detector import FaceDetector
-from modules.emotion_classifier import EmotionClassifier
-from modules.emotion_logger import EmotionLogger
+from modules.detector import FaceDetector
+from modules.classifier import EmotionClassifier
+from modules.database import EmotionLogger
 from modules.landmark_analyzer import LandmarkAnalyzer
 from modules.face_tracker import FaceTracker
 
@@ -241,11 +241,10 @@ if run:
                     if face_img.size == 0:
                         continue
 
-                    # 얼굴 정렬
-                    if left_eye and right_eye:
-                        local_left = (left_eye[0] - x1, left_eye[1] - y1)
-                        local_right = (right_eye[0] - x1, right_eye[1] - y1)
-                        face_img = detector.align_face(face_img, local_left, local_right)
+                    # 얼굴 정렬 (눈 좌표 없으면 내부에서 원본 반환)
+                    local_left = (left_eye[0] - x1, left_eye[1] - y1) if left_eye else None
+                    local_right = (right_eye[0] - x1, right_eye[1] - y1) if right_eye else None
+                    face_img = detector.align_face(face_img, local_left, local_right)
 
                     # 이 얼굴에 가장 가까운 랜드마크 매칭
                     face_cx = x + w // 2

@@ -1,8 +1,8 @@
-# pages/dashboard.py
+# pages/1_대시보드.py
 import streamlit as st
 import pandas as pd
 from datetime import datetime, timedelta
-from modules.emotion_logger import EmotionLogger
+from modules.database import EmotionLogger
 
 st.set_page_config(page_title="감정 통계 대시보드", layout="wide")
 st.title("감정 통계 대시보드")
