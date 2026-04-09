@@ -78,6 +78,10 @@
                 } else {
                     this.waitingForAck = false;
                 }
+            }).catch((err) => {
+                // arrayBuffer() 실패 시 백프레셔 플래그를 풀어 다음 프레임 재전송 가능하게
+                console.error("WS sendFrame error", err);
+                this.waitingForAck = false;
             });
             return true;
         }
