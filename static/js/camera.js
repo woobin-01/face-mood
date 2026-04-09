@@ -65,6 +65,8 @@
         }
 
         startStreaming(onFrame) {
+            // 이미 스트리밍 중이면 중복 타이머 방지
+            if (this.timerId) return;
             this.onFrame = onFrame;
             this.timerId = setInterval(async () => {
                 if (!this.onFrame) return;

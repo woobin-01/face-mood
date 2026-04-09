@@ -1,25 +1,28 @@
 // static/js/app.js
 (function () {
-    const videoEl = document.getElementById("video");
-    const statusEl = document.getElementById("status");
+    let videoEl;
+    let statusEl;
 
     function setStatus(kind, text) {
         statusEl.textContent = text;
         statusEl.className = "status " + kind;
     }
 
-    const camera = new window.Camera(videoEl);
-    const socket = new window.VideoSocket(
-        (msg) => {
-            // 1단계에서는 ack만 받음. 2단계에서 결과 처리.
-            if (msg.type === "ack") {
-                // no-op
-            }
-        },
-        (kind, text) => setStatus(kind, text),
-    );
-
     async function main() {
+        videoEl = document.getElementById("video");
+        statusEl = document.getElementById("status");
+
+        const camera = new window.Camera(videoEl);
+        const socket = new window.VideoSocket(
+            (msg) => {
+                // 1단계에서는 ack만 받음. 2단계에서 결과 처리.
+                if (msg.type === "ack") {
+                    // no-op
+                }
+            },
+            (kind, text) => setStatus(kind, text),
+        );
+
         try {
             setStatus("connecting", "카메라 시작 중...");
             await camera.start();
