@@ -1,6 +1,19 @@
 # modules/classifier.py
 import cv2
 import numpy as np
+import torch
+
+# PyTorch 2.6+ 호환 패치:
+# - hsemotion의 .pt 파일은 full-model pickle 포맷 → weights_only=False 필요
+# - 일부 체크포인트는 CUDA 디바이스로 저장되어 있음 → map_location='cpu' 강제
+# 모델은 hsemotion 공식 GitHub에서만 받음.
+_orig_torch_load = torch.load
+def _torch_load_compat(*args, **kwargs):
+    kwargs.setdefault("weights_only", False)
+    kwargs.setdefault("map_location", torch.device("cpu"))
+    return _orig_torch_load(*args, **kwargs)
+torch.load = _torch_load_compat
+
 from hsemotion.facial_emotions import HSEmotionRecognizer
 
 # 최소 얼굴 크기 (이하면 분류 건너뜀)
@@ -9,9 +22,10 @@ MIN_FACE_SIZE = 64
 
 class EmotionClassifier:
     def __init__(self):
-        # HSEmotion (EfficientNet-B0, VGAF 학습)
+        # HSEmotion (EfficientNet-B0, AFEW 학습)
+        # NOTE: 감정 모델 정확도 개선은 마이그레이션 완료 후 별도 태스크로 진행 예정.
         self.hs_model = HSEmotionRecognizer(
-            model_name='enet_b0_8_best_vgaf', device='cpu'
+            model_name='enet_b0_8_best_afew', device='cpu'
         )
         self.hs_labels = [
             'Anger', 'Contempt', 'Disgust', 'Fear',
