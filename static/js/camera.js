@@ -52,6 +52,8 @@
         }
 
         captureFrameBlob() {
+            // 비디오가 준비되지 않았으면(HAVE_CURRENT_DATA 미만) 빈 프레임 전송 방지
+            if (this.video.readyState < 2) return Promise.resolve(null);
             return new Promise((resolve) => {
                 this.ctx.drawImage(this.video, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
                 this.captureCanvas.toBlob(
@@ -76,6 +78,7 @@
                 clearInterval(this.timerId);
                 this.timerId = null;
             }
+            this.onFrame = null;
         }
 
         stop() {
@@ -84,6 +87,7 @@
                 this.stream.getTracks().forEach((t) => t.stop());
                 this.stream = null;
             }
+            this.video.srcObject = null;
         }
     }
 
