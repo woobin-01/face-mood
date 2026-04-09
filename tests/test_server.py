@@ -29,3 +29,11 @@ def test_static_css_served():
     # CSS 파일이 아직 없어도 이 태스크에서는 404여도 OK
     # 다음 태스크에서 CSS 파일 생성됨
     assert response.status_code in (200, 404)
+
+
+def test_websocket_echo():
+    with client.websocket_connect("/ws/video") as ws:
+        ws.send_bytes(b"hello")
+        response = ws.receive_json()
+        assert response["type"] == "ack"
+        assert response["bytes"] == 5

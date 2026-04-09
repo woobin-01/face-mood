@@ -1,7 +1,7 @@
 # server/main.py
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -22,3 +22,17 @@ async def index():
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.websocket("/ws/video")
+async def video_socket(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        while True:
+            frame_bytes = await websocket.receive_bytes()
+            await websocket.send_json({
+                "type": "ack",
+                "bytes": len(frame_bytes),
+            })
+    except WebSocketDisconnect:
+        return
