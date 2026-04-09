@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>face-mood | 실시간 정서 모니터링</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <main class="container">
+        <header>
+            <h1>face-mood</h1>
+            <p class="subtitle">로컬 처리 · 감정 메타데이터만 기록</p>
+        </header>
+
+        <section class="camera-section">
+            <div class="video-wrapper">
+                <video id="video" autoplay playsinline muted></video>
+                <canvas id="overlay"></canvas>
+            </div>
+            <div class="status" id="status">대기 중</div>
+        </section>
+    </main>
+
+    <script src="/static/js/websocket.js"></script>
+    <script src="/static/js/camera.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

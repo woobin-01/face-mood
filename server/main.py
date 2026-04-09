@@ -1,13 +1,22 @@
 # server/main.py
+from pathlib import Path
+
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+INDEX_HTML = STATIC_DIR / "index.html"
 
 app = FastAPI(title="Face Mood")
 
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-@app.get("/", response_class=HTMLResponse)
+
+@app.get("/")
 async def index():
-    return "<html><body>Face Mood</body></html>"
+    return FileResponse(INDEX_HTML)
 
 
 @app.get("/api/health")

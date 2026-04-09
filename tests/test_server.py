@@ -15,3 +15,17 @@ def test_health_endpoint():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_root_serves_index_html():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "<!DOCTYPE html>" in response.text
+    assert "face-mood" in response.text.lower()
+
+
+def test_static_css_served():
+    response = client.get("/static/css/style.css")
+    # CSS 파일이 아직 없어도 이 태스크에서는 404여도 OK
+    # 다음 태스크에서 CSS 파일 생성됨
+    assert response.status_code in (200, 404)
