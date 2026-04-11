@@ -1,0 +1,29 @@
+# server/pipeline.py
+"""프레임 디코드 + 분석 파이프라인.
+
+브라우저에서 JPEG 바이트를 받아 BGR numpy 배열로 디코드하고,
+detector + classifier를 호출해 얼굴 위치 및 감정을 추론한다.
+
+함수는 detector/classifier를 인자로 받기 때문에 페이크로 단위 테스트
+가능하다. 실제 모델 인스턴스 주입은 main.py에서 server.state를 통해 한다.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+import cv2
+import numpy as np
+
+
+def decode_frame(jpeg_bytes: bytes) -> Optional[np.ndarray]:
+    """JPEG 바이트를 BGR numpy 배열로 디코드한다.
+
+    실패 시 None을 반환한다 (호출자가 에러 응답을 보내고 다음 프레임을 기다림).
+    """
+    if not jpeg_bytes:
+        return None
+    arr = np.frombuffer(jpeg_bytes, dtype=np.uint8)
+    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if image is None:
+        return None
+    return image
