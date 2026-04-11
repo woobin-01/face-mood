@@ -1,0 +1,44 @@
+# server/state.py
+"""모델 싱글톤 보관소.
+
+main.py의 lifespan에서 load_models()를 호출해 detector/classifier를
+1회 로드한다. WebSocket 핸들러는 get_detector() / get_classifier()로
+인스턴스를 가져온다.
+
+테스트에서는 _detector / _classifier에 페이크 객체를 직접 할당해
+실제 모델 로딩을 우회한다 (tests/conftest.py 참고).
+"""
+
+_detector = None
+_classifier = None
+
+
+def load_models() -> None:
+    """실제 모델을 로드해 모듈 변수에 보관한다.
+
+    무거운 import를 함수 안에 둔 이유: 테스트가 페이크를 주입할 때
+    modules/* 의 무거운 import (mediapipe, torch, hsemotion)가
+    트리거되지 않도록 하기 위함.
+    """
+    global _detector, _classifier
+    from modules.detector import FaceDetector
+    from modules.classifier import EmotionClassifier
+
+    _detector = FaceDetector()
+    _classifier = EmotionClassifier()
+
+
+def get_detector():
+    if _detector is None:
+        raise RuntimeError(
+            "FaceDetector가 로드되지 않았습니다. load_models() 또는 테스트 fixture를 확인하세요."
+        )
+    return _detector
+
+
+def get_classifier():
+    if _classifier is None:
+        raise RuntimeError(
+            "EmotionClassifier가 로드되지 않았습니다. load_models() 또는 테스트 fixture를 확인하세요."
+        )
+    return _classifier
