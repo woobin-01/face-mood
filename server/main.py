@@ -1,15 +1,54 @@
 # server/main.py
+"""FastAPI 앱 엔트리.
+
+- /, /api/health, /static 서빙
+- /ws/video: 브라우저 JPEG 프레임 → 분석 결과 JSON
+- lifespan: startup 시 detector/classifier를 1회 로드. 실패하면 서버
+  시작 자체가 실패하므로 운영에서 모델 이슈를 즉시 알아챌 수 있다.
+"""
+import asyncio
+import logging
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from server import state
+from server.pipeline import analyze_frame, decode_frame
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 INDEX_HTML = STATIC_DIR / "index.html"
 
-app = FastAPI(title="Face Mood")
+# 분석 시간 로깅 주기 (N프레임마다 평균 출력)
+PERF_LOG_EVERY = 30
+
+logger = logging.getLogger("face_mood.server")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """서버 startup/shutdown 훅.
+
+    startup 시 실제 모델을 로드한다. 테스트는 conftest.py에서 페이크를
+    미리 주입하므로 load_models를 건너뛴다 (아래 조건문).
+    """
+    if state._detector is None or state._classifier is None:
+        logger.info("Loading detector + classifier...")
+        t0 = time.perf_counter()
+        state.load_models()
+        elapsed = time.perf_counter() - t0
+        logger.info("Models loaded in %.1fs.", elapsed)
+    else:
+        logger.info("Models already present (test fakes); skipping load.")
+    yield
+    logger.info("Server shutting down.")
+
+
+app = FastAPI(title="Face Mood", lifespan=lifespan)
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -26,13 +65,84 @@ async def health():
 
 @app.websocket("/ws/video")
 async def video_socket(websocket: WebSocket):
+    """브라우저 JPEG 프레임을 분석해 결과 JSON을 돌려준다.
+
+    프로토콜:
+        recv: binary JPEG bytes
+        send: {"type":"result","faces":[{bbox,emotion,confidence}]}
+              or {"type":"error","code":..., "message":...}
+
+    동시성 주의:
+        detector/classifier 싱글톤은 내부 상태 (이전 프레임 캐시 등)를
+        공유한다. MVP는 단일 사용자 가정이므로 무방하지만, 다중
+        클라이언트가 동시 연결되면 detector._last_faces 캐시가 섞일 수
+        있다. 다중 사용자 지원은 별도 이슈로 다룬다.
+    """
     await websocket.accept()
+    client = websocket.client
+    logger.info("WebSocket connected: %s", client)
+
+    detector = state.get_detector()
+    classifier = state.get_classifier()
+
+    frame_count = 0
+    window_ms = 0.0
+
     try:
         while True:
             frame_bytes = await websocket.receive_bytes()
-            await websocket.send_json({
-                "type": "ack",
-                "bytes": len(frame_bytes),
-            })
+
+            image = decode_frame(frame_bytes)
+            if image is None:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "code": "decode_failed",
+                        "message": "frame decode failed",
+                    }
+                )
+                continue
+
+            t0 = time.perf_counter()
+            try:
+                result = await asyncio.to_thread(
+                    analyze_frame, image, detector, classifier
+                )
+            except Exception:
+                # 분석 예외가 나도 연결은 유지하고 다음 프레임을 받는다.
+                logger.exception("analyze_frame error")
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "code": "analyze_failed",
+                        "message": "analysis failed",
+                    }
+                )
+                continue
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+            frame_count += 1
+            window_ms += elapsed_ms
+            if frame_count % PERF_LOG_EVERY == 0:
+                avg = window_ms / PERF_LOG_EVERY
+                logger.info(
+                    "Analyzed %d frames (last %d avg %.1f ms/frame)",
+                    frame_count,
+                    PERF_LOG_EVERY,
+                    avg,
+                )
+                window_ms = 0.0
+
+            await websocket.send_json(result)
     except WebSocketDisconnect:
-        return
+        logger.info(
+            "WebSocket disconnected: %s (total %d frames)",
+            client,
+            frame_count,
+        )
+    except Exception:
+        logger.exception("video_socket unexpected error")
+        try:
+            await websocket.close()
+        except Exception:
+            pass
