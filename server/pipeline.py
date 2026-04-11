@@ -27,3 +27,46 @@ def decode_frame(jpeg_bytes: bytes) -> Optional[np.ndarray]:
     if image is None:
         return None
     return image
+
+
+def analyze_frame(image: np.ndarray, detector, classifier) -> dict:
+    """단일 BGR 프레임을 분석해 결과 dict를 반환한다.
+
+    Returns:
+        {
+            "type": "result",
+            "faces": [
+                {"bbox": [x, y, w, h], "emotion": str, "confidence": float},
+                ...
+            ],
+        }
+    """
+    h_img, w_img = image.shape[:2]
+    detected = detector.find_faces(image)
+
+    faces_out = []
+    for det in detected:
+        x, y, w, h = det[0], det[1], det[2], det[3]
+
+        # 경계 클램프 및 양수 검사
+        x1 = max(0, int(x))
+        y1 = max(0, int(y))
+        x2 = min(w_img, int(x) + int(w))
+        y2 = min(h_img, int(y) + int(h))
+        if x2 <= x1 or y2 <= y1:
+            continue
+
+        crop = image[y1:y2, x1:x2]
+        if crop.size == 0:
+            continue
+
+        emotion, confidence, _probs = classifier.predict(crop)
+        faces_out.append(
+            {
+                "bbox": [x1, y1, x2 - x1, y2 - y1],
+                "emotion": str(emotion),
+                "confidence": float(confidence),
+            }
+        )
+
+    return {"type": "result", "faces": faces_out}
