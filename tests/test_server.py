@@ -92,7 +92,7 @@ def test_websocket_handles_multiple_frames_in_sequence():
     """연속 프레임이 각각 별도 result로 돌아오고, ID가 유지된다."""
     jpeg = _make_jpeg_bytes()
     with client.websocket_connect("/ws/video") as ws:
-        for i in range(3):
+        for _ in range(3):
             ws.send_bytes(jpeg)
             response = ws.receive_json()
             assert response["type"] == "result"
@@ -116,3 +116,32 @@ def test_websocket_recovers_after_decode_error():
         ok = ws.receive_json()
         assert ok["type"] == "result"
         assert len(ok["faces"]) == 1
+
+
+def test_websocket_face_id_persists_across_frames():
+    """같은 위치 얼굴은 연속 프레임에서 동일 ID를 유지한다."""
+    jpeg = _make_jpeg_bytes()
+    with client.websocket_connect("/ws/video") as ws:
+        ws.send_bytes(jpeg)
+        r1 = ws.receive_json()
+        ws.send_bytes(jpeg)
+        r2 = ws.receive_json()
+
+    id1 = r1["faces"][0]["id"]
+    id2 = r2["faces"][0]["id"]
+    assert id1 == id2, f"ID가 바뀌었다: {id1} → {id2}"
+
+
+def test_websocket_result_has_stage3_fields():
+    """Stage 3 응답에 transitions, calibrating, calibration_remaining이 있다."""
+    jpeg = _make_jpeg_bytes()
+    with client.websocket_connect("/ws/video") as ws:
+        ws.send_bytes(jpeg)
+        response = ws.receive_json()
+
+    assert "transitions" in response
+    assert "calibrating" in response
+    assert "calibration_remaining" in response
+    assert isinstance(response["transitions"], list)
+    assert isinstance(response["calibrating"], bool)
+    assert isinstance(response["calibration_remaining"], int)
