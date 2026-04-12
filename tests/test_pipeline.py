@@ -104,3 +104,44 @@ def test_combine_emotion_extreme_angle_floors_at_30pct():
     """극단적 각도에서도 신뢰도가 30% 아래로 내려가지 않는다."""
     emotion, conf = combine_emotion("Happy", 1.0, None, 80.0, 80.0)
     assert conf == 0.3
+
+
+# ---- match_landmark_to_face --------------------------------------------
+
+
+from server.pipeline import match_landmark_to_face
+
+
+def test_match_landmark_center_inside_bbox():
+    """center가 bbox 안에 있으면 매칭된다."""
+    bbox = [10, 20, 100, 120]
+    landmark_faces = [{"center": (60, 80), "yaw": 5.0, "pitch": -3.0}]
+    result = match_landmark_to_face(bbox, landmark_faces)
+    assert result is not None
+    assert result["center"] == (60, 80)
+
+
+def test_match_landmark_center_outside_bbox():
+    """center가 bbox 밖이면 None."""
+    bbox = [10, 20, 100, 120]
+    landmark_faces = [{"center": (300, 300), "yaw": 0.0, "pitch": 0.0}]
+    result = match_landmark_to_face(bbox, landmark_faces)
+    assert result is None
+
+
+def test_match_landmark_empty_list():
+    """landmark_faces가 비어있으면 None."""
+    bbox = [10, 20, 100, 120]
+    result = match_landmark_to_face(bbox, [])
+    assert result is None
+
+
+def test_match_landmark_picks_first_match():
+    """여러 후보 중 첫 번째 매칭을 반환한다."""
+    bbox = [0, 0, 200, 200]
+    landmark_faces = [
+        {"center": (50, 50), "yaw": 1.0},
+        {"center": (100, 100), "yaw": 2.0},
+    ]
+    result = match_landmark_to_face(bbox, landmark_faces)
+    assert result["yaw"] == 1.0

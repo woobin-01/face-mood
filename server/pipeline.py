@@ -41,6 +41,21 @@ def combine_emotion(
     return emotion, round(confidence, 4)
 
 
+def match_landmark_to_face(bbox: list, landmark_faces: list):
+    """detector bbox 안에 center가 포함되는 landmark 결과를 찾는다.
+
+    bbox: [x, y, w, h]
+    landmark_faces: LandmarkAnalyzer.analyze()["faces"] 리스트
+    Returns: 매칭된 dict 또는 None
+    """
+    x, y, w, h = bbox
+    for lf in landmark_faces:
+        cx, cy = lf["center"]
+        if x <= cx <= x + w and y <= cy <= y + h:
+            return lf
+    return None
+
+
 def decode_frame(jpeg_bytes: bytes) -> Optional[np.ndarray]:
     """JPEG 바이트를 BGR numpy 배열로 디코드한다.
 
