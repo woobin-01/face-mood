@@ -70,3 +70,37 @@ def test_analyze_frame_skips_zero_size_crop():
 
     assert result["type"] == "result"
     assert result["faces"] == []
+
+
+# ---- combine_emotion ---------------------------------------------------
+
+
+from server.pipeline import combine_emotion
+
+
+def test_combine_emotion_no_correction():
+    """랜드마크 보정 없이 정면을 보면 분류기 결과 그대로."""
+    emotion, conf = combine_emotion("Happy", 0.9, None, 0.0, 0.0)
+    assert emotion == "Happy"
+    assert conf == 0.9
+
+
+def test_combine_emotion_landmark_override():
+    """랜드마크 correction이 있으면 감정을 오버라이드한다."""
+    emotion, conf = combine_emotion("Neutral", 0.8, "Happy", 0.0, 0.0)
+    assert emotion == "Happy"
+    assert conf == 0.8
+
+
+def test_combine_emotion_yaw_penalty():
+    """yaw 30도: 15도 초과분 15도 × 0.02 = 0.30 페널티."""
+    emotion, conf = combine_emotion("Happy", 1.0, None, 30.0, 0.0)
+    # confidence = 1.0 * max(0.3, 1.0 - 0.30) = 0.70
+    assert emotion == "Happy"
+    assert abs(conf - 0.70) < 0.01
+
+
+def test_combine_emotion_extreme_angle_floors_at_30pct():
+    """극단적 각도에서도 신뢰도가 30% 아래로 내려가지 않는다."""
+    emotion, conf = combine_emotion("Happy", 1.0, None, 80.0, 80.0)
+    assert conf == 0.3

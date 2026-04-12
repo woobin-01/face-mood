@@ -15,6 +15,32 @@ import cv2
 import numpy as np
 
 
+def combine_emotion(
+    classifier_emotion: str,
+    classifier_confidence: float,
+    landmark_correction,
+    yaw: float,
+    pitch: float,
+) -> tuple:
+    """분류기 결과와 랜드마크 보정을 합쳐 최종 감정 + 신뢰도를 반환한다.
+
+    - landmark_correction이 None이 아니면 감정을 오버라이드.
+    - yaw/pitch가 15도 초과하면 초과분 × 2%씩 신뢰도 감쇠.
+    - 신뢰도 하한 30%.
+    """
+    emotion = classifier_emotion
+    confidence = classifier_confidence
+
+    if landmark_correction is not None:
+        emotion = landmark_correction
+
+    yaw_penalty = max(0.0, (abs(yaw) - 15.0) * 0.02)
+    pitch_penalty = max(0.0, (abs(pitch) - 15.0) * 0.02)
+    confidence = confidence * max(0.3, 1.0 - yaw_penalty - pitch_penalty)
+
+    return emotion, round(confidence, 4)
+
+
 def decode_frame(jpeg_bytes: bytes) -> Optional[np.ndarray]:
     """JPEG 바이트를 BGR numpy 배열로 디코드한다.
 
