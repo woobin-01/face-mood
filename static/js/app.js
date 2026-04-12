@@ -14,6 +14,9 @@
         overlayEl = document.getElementById("overlay");
         statusEl = document.getElementById("status");
 
+        var calibBanner = document.getElementById("calibration-banner");
+        var calibCount = document.getElementById("calibration-count");
+
         var camera = new window.Camera(videoEl);
         var overlay = new window.Overlay(overlayEl, videoEl);
 
@@ -21,6 +24,12 @@
             function (msg) {
                 if (msg.type === "result") {
                     overlay.update(msg.faces || []);
+                    if (msg.calibrating) {
+                        calibBanner.hidden = false;
+                        calibCount.textContent = "(" + (msg.calibration_remaining || 0) + ")";
+                    } else {
+                        calibBanner.hidden = true;
+                    }
                 } else if (msg.type === "error") {
                     console.warn("server error:", msg.code, msg.message);
                 }

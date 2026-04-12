@@ -105,3 +105,18 @@ header h1::before {
     border-left-color: var(--accent);
     color: var(--accent);
 }
+
+/* 캘리브레이션 배너 */
+.calibration-banner {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(7, 3, 0, 0.75);
+    color: #ff4f02;
+    padding: 6px 16px;
+    border-radius: 4px;
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 10;
+}
