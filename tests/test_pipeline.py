@@ -145,3 +145,99 @@ def test_match_landmark_picks_first_match():
     ]
     result = match_landmark_to_face(bbox, landmark_faces)
     assert result["yaw"] == 1.0
+
+
+# ---- analyze_frame with tracker + analyzer ------------------------------
+
+
+from modules.face_tracker import FaceTracker
+from tests.conftest import FakeAnalyzer
+
+
+def test_analyze_frame_with_tracker_assigns_id():
+    """tracker가 있으면 faces에 id 필드가 추가된다."""
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    detector = FakeDetector()
+    classifier = FakeClassifier()
+    tracker = FaceTracker()
+    analyzer = FakeAnalyzer()
+
+    result = analyze_frame(image, detector, classifier, tracker, analyzer)
+
+    assert result["type"] == "result"
+    assert len(result["faces"]) == 1
+    face = result["faces"][0]
+    assert "id" in face
+    assert face["id"] == 1
+
+
+def test_analyze_frame_with_tracker_includes_head_pose():
+    """analyzer가 캘리브레이션 완료 상태이면 head_pose가 포함된다."""
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    detector = FakeDetector()
+    classifier = FakeClassifier()
+    tracker = FaceTracker()
+    analyzer = FakeAnalyzer()
+
+    result = analyze_frame(image, detector, classifier, tracker, analyzer)
+
+    face = result["faces"][0]
+    assert "head_pose" in face
+    assert face["head_pose"]["yaw"] == 0.0
+    assert face["head_pose"]["pitch"] == 0.0
+
+
+def test_analyze_frame_with_tracker_returns_calibrating_false():
+    """캘리브레이션 완료 후 calibrating=false."""
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    result = analyze_frame(
+        image, FakeDetector(), FakeClassifier(), FaceTracker(), FakeAnalyzer()
+    )
+    assert result["calibrating"] is False
+    assert result["calibration_remaining"] == 0
+
+
+def test_analyze_frame_calibrating_state():
+    """캘리브레이션 중에는 calibrating=true, head_pose 없음."""
+
+    class CalibratingAnalyzer:
+        CALIBRATION_COUNT = 15
+
+        def __init__(self):
+            self.calibration_frames = [None] * 5  # 5/15 진행
+            self.baseline = None
+
+        def analyze(self, image):
+            return {"calibrated": False, "faces": []}
+
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    result = analyze_frame(
+        image, FakeDetector(), FakeClassifier(), FaceTracker(), CalibratingAnalyzer()
+    )
+
+    assert result["calibrating"] is True
+    assert result["calibration_remaining"] == 10
+    face = result["faces"][0]
+    assert "head_pose" not in face
+
+
+def test_analyze_frame_transitions_empty_on_first_frame():
+    """첫 프레임에서는 전환이 없다."""
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    result = analyze_frame(
+        image, FakeDetector(), FakeClassifier(), FaceTracker(), FakeAnalyzer()
+    )
+    assert result["transitions"] == []
+
+
+def test_analyze_frame_without_tracker_backward_compatible():
+    """tracker/analyzer 없이 호출하면 기존 Stage 2 응답 shape."""
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    result = analyze_frame(image, FakeDetector(), FakeClassifier())
+
+    assert result["type"] == "result"
+    assert len(result["faces"]) == 1
+    face = result["faces"][0]
+    assert "id" not in face
+    assert "transitions" not in result
+    assert "calibrating" not in result

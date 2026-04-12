@@ -70,26 +70,41 @@ def decode_frame(jpeg_bytes: bytes) -> Optional[np.ndarray]:
     return image
 
 
-def analyze_frame(image: np.ndarray, detector, classifier) -> dict:
+def analyze_frame(image: np.ndarray, detector, classifier, tracker=None, analyzer=None) -> dict:
     """단일 BGR 프레임을 분석해 결과 dict를 반환한다.
 
-    Returns:
-        {
-            "type": "result",
-            "faces": [
-                {"bbox": [x, y, w, h], "emotion": str, "confidence": float},
-                ...
-            ],
-        }
+    tracker=None이면 Stage 2 호환 모드 (ID 없음).
+    tracker가 있으면 ID 할당 + 평활화 + 전환 감지.
+    analyzer가 있으면 고개 방향 페널티 + 랜드마크 감정 보정.
     """
     h_img, w_img = image.shape[:2]
     detected = detector.find_faces(image)
 
+    # 트래커 ID 할당
+    if tracker is not None:
+        tracked = tracker.update(detected)
+    else:
+        tracked = [(None, det) for det in detected]
+
+    # 랜드마크 분석
+    calibrating = False
+    calibration_remaining = 0
+    landmark_faces = []
+    if analyzer is not None:
+        landmark_result = analyzer.analyze(image)
+        if not landmark_result.get("calibrated", True):
+            calibrating = True
+            calibration_remaining = max(
+                0, analyzer.CALIBRATION_COUNT - len(analyzer.calibration_frames)
+            )
+        landmark_faces = landmark_result.get("faces", [])
+
+    transitions = []
     faces_out = []
-    for det in detected:
+
+    for face_id, det in tracked:
         x, y, w, h = det[0], det[1], det[2], det[3]
 
-        # 경계 클램프 및 양수 검사
         x1 = max(0, int(x))
         y1 = max(0, int(y))
         x2 = min(w_img, int(x) + int(w))
@@ -102,12 +117,54 @@ def analyze_frame(image: np.ndarray, detector, classifier) -> dict:
             continue
 
         emotion, confidence, _probs = classifier.predict(crop)
-        faces_out.append(
-            {
-                "bbox": [x1, y1, x2 - x1, y2 - y1],
-                "emotion": str(emotion),
-                "confidence": float(confidence),
-            }
-        )
+        bbox = [x1, y1, x2 - x1, y2 - y1]
 
-    return {"type": "result", "faces": faces_out}
+        # 랜드마크 보정
+        head_pose = None
+        lm_face = match_landmark_to_face(bbox, landmark_faces)
+        if lm_face is not None:
+            emotion, confidence = combine_emotion(
+                emotion,
+                confidence,
+                lm_face.get("correction"),
+                lm_face.get("yaw", 0.0),
+                lm_face.get("pitch", 0.0),
+            )
+            head_pose = {
+                "yaw": round(lm_face["yaw"], 1),
+                "pitch": round(lm_face["pitch"], 1),
+            }
+
+        face_entry = {
+            "bbox": bbox,
+            "emotion": str(emotion),
+            "confidence": float(round(confidence, 4)),
+        }
+
+        # 트래커 있으면 ID + 평활화 + 전환 감지
+        if face_id is not None:
+            face_entry["id"] = face_id
+            event = tracker.add_emotion(face_id, emotion, confidence)
+            face_entry["emotion"] = tracker.get_smoothed_emotion(face_id)
+            if event.get("transition"):
+                transitions.append(
+                    {
+                        "face_id": face_id,
+                        "from": event["transition"][0],
+                        "to": event["transition"][1],
+                    }
+                )
+
+        if head_pose is not None:
+            face_entry["head_pose"] = head_pose
+
+        faces_out.append(face_entry)
+
+    result = {"type": "result", "faces": faces_out}
+
+    if tracker is not None:
+        result["transitions"] = transitions
+        result["calibrating"] = calibrating
+        result["calibration_remaining"] = calibration_remaining
+
+    return result
