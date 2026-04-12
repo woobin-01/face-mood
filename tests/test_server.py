@@ -43,6 +43,12 @@ def test_static_css_served():
     assert response.status_code in (200, 404)
 
 
+def test_overlay_js_served():
+    response = client.get("/static/js/overlay.js")
+    assert response.status_code == 200
+    assert "Overlay" in response.text
+
+
 # ---- WebSocket /ws/video ----------------------------------------------------
 
 
