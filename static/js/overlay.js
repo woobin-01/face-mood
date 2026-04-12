@@ -73,7 +73,8 @@
 
             // 라벨 텍스트
             var conf = typeof face.confidence === "number" ? face.confidence : 0;
-            var label = face.emotion + " " + (conf * 100).toFixed(0) + "%";
+            var idPrefix = typeof face.id === "number" ? "#" + face.id + " " : "";
+            var label = idPrefix + face.emotion + " " + (conf * 100).toFixed(0) + "%";
             var padding = 4;
             var textWidth = ctx.measureText(label).width;
             var labelHeight = 18;
