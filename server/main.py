@@ -36,8 +36,8 @@ async def lifespan(app: FastAPI):
     startup 시 실제 모델을 로드한다. 테스트는 conftest.py에서 페이크를
     미리 주입하므로 load_models를 건너뛴다 (아래 조건문).
     """
-    if state._detector is None or state._classifier is None:
-        logger.info("Loading detector + classifier...")
+    if state._detector is None or state._classifier is None or state._tracker is None or state._analyzer is None:
+        logger.info("Loading models (detector, classifier, tracker, analyzer)...")
         t0 = time.perf_counter()
         state.load_models()
         elapsed = time.perf_counter() - t0
@@ -69,14 +69,9 @@ async def video_socket(websocket: WebSocket):
 
     프로토콜:
         recv: binary JPEG bytes
-        send: {"type":"result","faces":[{bbox,emotion,confidence}]}
+        send: {"type":"result","faces":[{id,bbox,emotion,confidence,head_pose}],
+               "transitions":[...],"calibrating":bool,"calibration_remaining":int}
               or {"type":"error","code":..., "message":...}
-
-    동시성 주의:
-        detector/classifier 싱글톤은 내부 상태 (이전 프레임 캐시 등)를
-        공유한다. MVP는 단일 사용자 가정이므로 무방하지만, 다중
-        클라이언트가 동시 연결되면 detector._last_faces 캐시가 섞일 수
-        있다. 다중 사용자 지원은 별도 이슈로 다룬다.
     """
     await websocket.accept()
     client = websocket.client
@@ -84,6 +79,8 @@ async def video_socket(websocket: WebSocket):
 
     detector = state.get_detector()
     classifier = state.get_classifier()
+    tracker = state.get_tracker()
+    analyzer = state.get_analyzer()
 
     frame_count = 0
     window_ms = 0.0
@@ -106,10 +103,9 @@ async def video_socket(websocket: WebSocket):
             t0 = time.perf_counter()
             try:
                 result = await asyncio.to_thread(
-                    analyze_frame, image, detector, classifier
+                    analyze_frame, image, detector, classifier, tracker, analyzer
                 )
             except Exception:
-                # 분석 예외가 나도 연결은 유지하고 다음 프레임을 받는다.
                 logger.exception("analyze_frame error")
                 await websocket.send_json(
                     {

@@ -55,7 +55,8 @@ def test_overlay_js_served():
 def test_websocket_returns_analysis_result():
     """JPEG 프레임을 보내면 분석 결과 JSON이 돌아온다.
 
-    페이크 detector/classifier (conftest.py)가 1명을 Happy 0.9로 반환.
+    페이크 detector/classifier + FakeAnalyzer (conftest.py)가
+    1명을 Happy로 반환하고, 실제 FaceTracker가 ID를 할당한다.
     """
     jpeg = _make_jpeg_bytes()
     with client.websocket_connect("/ws/video") as ws:
@@ -65,9 +66,15 @@ def test_websocket_returns_analysis_result():
     assert response["type"] == "result"
     assert len(response["faces"]) == 1
     face = response["faces"][0]
+    assert face["id"] == 1
     assert face["bbox"] == [10, 20, 100, 120]
     assert face["emotion"] == "Happy"
-    assert face["confidence"] == 0.9
+    assert 0.0 <= face["confidence"] <= 1.0
+    assert face["head_pose"] == {"yaw": 0.0, "pitch": 0.0}
+    # 첫 프레임이므로 전환 없음
+    assert response["transitions"] == []
+    assert response["calibrating"] is False
+    assert response["calibration_remaining"] == 0
 
 
 def test_websocket_returns_error_on_invalid_bytes():
@@ -82,14 +89,16 @@ def test_websocket_returns_error_on_invalid_bytes():
 
 
 def test_websocket_handles_multiple_frames_in_sequence():
-    """연속 프레임이 각각 별도 result로 돌아온다."""
+    """연속 프레임이 각각 별도 result로 돌아오고, ID가 유지된다."""
     jpeg = _make_jpeg_bytes()
     with client.websocket_connect("/ws/video") as ws:
-        for _ in range(3):
+        for i in range(3):
             ws.send_bytes(jpeg)
             response = ws.receive_json()
             assert response["type"] == "result"
             assert len(response["faces"]) == 1
+            # 같은 위치 얼굴이므로 ID가 항상 1
+            assert response["faces"][0]["id"] == 1
 
 
 def test_websocket_recovers_after_decode_error():
