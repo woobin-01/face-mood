@@ -106,6 +106,20 @@ def test_combine_emotion_extreme_angle_floors_at_30pct():
     assert conf == 0.3
 
 
+def test_combine_emotion_normalizes_pitch_near_180():
+    """solvePnP가 pitch를 -170도로 반환해도 -10도로 정규화된다."""
+    # pitch=-170 → 정규화 → -10도 → 페널티 0 (15도 이내)
+    emotion, conf = combine_emotion("Happy", 0.9, None, 0.0, -170.0)
+    assert emotion == "Happy"
+    assert conf == 0.9  # 페널티 없음
+
+
+def test_combine_emotion_normalizes_positive_pitch_near_180():
+    """pitch=175도 → 정규화 → 5도 → 페널티 없음."""
+    emotion, conf = combine_emotion("Happy", 0.8, None, 0.0, 175.0)
+    assert conf == 0.8
+
+
 # ---- match_landmark_to_face --------------------------------------------
 
 

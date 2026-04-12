@@ -34,6 +34,12 @@ def combine_emotion(
     if landmark_correction is not None:
         emotion = landmark_correction
 
+    # solvePnP + RQDecomp3x3가 pitch를 ±180° 근처로 반환하는 경우 정규화
+    if abs(yaw) > 90:
+        yaw = (180 - yaw) if yaw > 0 else -(180 + yaw)
+    if abs(pitch) > 90:
+        pitch = (180 - pitch) if pitch > 0 else -(180 + pitch)
+
     yaw_penalty = max(0.0, (abs(yaw) - 15.0) * 0.02)
     pitch_penalty = max(0.0, (abs(pitch) - 15.0) * 0.02)
     confidence = confidence * max(0.3, 1.0 - yaw_penalty - pitch_penalty)
