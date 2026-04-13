@@ -197,3 +197,85 @@ def test_websocket_ends_session_on_disconnect():
     logger.flush()
     sessions = logger.get_sessions()
     assert sessions[0][3] is not None  # end_time이 설정됨
+
+
+# ---- REST API ----------------------------------------------------------------
+
+
+def _seed_session():
+    """테스트용 세션 + 감정 로그를 DB에 삽입하고 session_id를 반환."""
+    import server.state as state
+
+    logger = state.get_logger()
+    sid = logger.start_session("Test Session")
+    logger.log("Happy", face_id=1, face_count=1, session_id=sid)
+    logger.log("Happy", face_id=1, face_count=1, session_id=sid)
+    logger.log("Sad", face_id=1, face_count=1, session_id=sid)
+    logger.log_transition(1, "Happy", "Sad", session_id=sid)
+    logger.end_session(sid)
+    return sid
+
+
+def test_api_sessions_list():
+    """GET /api/sessions는 세션 목록을 반환한다."""
+    _seed_session()
+    response = client.get("/api/sessions")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) >= 1
+    assert "id" in data[0]
+    assert "name" in data[0]
+    assert "start_time" in data[0]
+    assert "end_time" in data[0]
+
+
+def test_api_session_detail():
+    """GET /api/sessions/{id}는 세션 상세 + summary를 반환한다."""
+    sid = _seed_session()
+    response = client.get(f"/api/sessions/{sid}")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == sid
+    assert data["name"] == "Test Session"
+    assert "summary" in data
+    assert data["summary"]["total_logs"] == 3
+    assert data["summary"]["dominant_emotion"] == "Happy"
+
+
+def test_api_session_detail_not_found():
+    """존재하지 않는 세션 ID는 404를 반환한다."""
+    response = client.get("/api/sessions/9999")
+    assert response.status_code == 404
+
+
+def test_api_session_emotions():
+    """GET /api/sessions/{id}/emotions는 감정 로그를 반환한다."""
+    sid = _seed_session()
+    response = client.get(f"/api/sessions/{sid}/emotions")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 3
+    assert "timestamp" in data[0]
+    assert "emotion" in data[0]
+
+
+def test_api_session_transitions():
+    """GET /api/sessions/{id}/transitions는 감정 전환 목록을 반환한다."""
+    sid = _seed_session()
+    response = client.get(f"/api/sessions/{sid}/transitions")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 1
+    assert data[0]["from_emotion"] == "Happy"
+    assert data[0]["to_emotion"] == "Sad"
+
+
+def test_api_stats():
+    """GET /api/stats는 전체 통계를 반환한다."""
+    _seed_session()
+    response = client.get("/api/stats")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total_sessions"] >= 1
+    assert data["total_logs"] >= 3
+    assert "emotion_counts" in data

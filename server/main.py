@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -64,6 +64,74 @@ async def index():
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/api/sessions")
+async def list_sessions():
+    db = state.get_logger()
+    sessions = db.get_sessions()
+    return [
+        {"id": s[0], "name": s[1], "start_time": s[2], "end_time": s[3]}
+        for s in sessions
+    ]
+
+
+@app.get("/api/sessions/{session_id}")
+async def get_session(session_id: int):
+    db = state.get_logger()
+    session = db.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    summary = db.get_session_summary(session_id)
+    return {
+        "id": session[0],
+        "name": session[1],
+        "start_time": session[2],
+        "end_time": session[3],
+        "summary": summary,
+    }
+
+
+@app.get("/api/sessions/{session_id}/emotions")
+async def get_session_emotions(session_id: int):
+    db = state.get_logger()
+    session = db.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    logs = db.get_logs_between("2000-01-01", "2099-12-31", session_id=session_id)
+    return [
+        {
+            "timestamp": row[0],
+            "emotion": row[1],
+            "face_id": row[2],
+            "face_count": row[3],
+        }
+        for row in logs
+    ]
+
+
+@app.get("/api/sessions/{session_id}/transitions")
+async def get_session_transitions(session_id: int):
+    db = state.get_logger()
+    session = db.get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    rows = db.get_transitions(session_id=session_id)
+    return [
+        {
+            "timestamp": row[0],
+            "face_id": row[1],
+            "from_emotion": row[2],
+            "to_emotion": row[3],
+        }
+        for row in rows
+    ]
+
+
+@app.get("/api/stats")
+async def get_stats():
+    db = state.get_logger()
+    return db.get_stats()
 
 
 @app.websocket("/ws/video")
