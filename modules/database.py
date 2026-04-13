@@ -167,6 +167,72 @@ class EmotionLogger:
             (limit,),
         ).fetchall()
 
+    # --- 요약 ---
+
+    def get_session_summary(self, session_id):
+        """세션의 감정 통계를 집계해 반환한다. 세션이 없으면 None."""
+        self.flush()
+        session = self.get_session(session_id)
+        if session is None:
+            return None
+
+        sid, name, start_time, end_time = session
+
+        rows = self.conn.execute(
+            "SELECT emotion, COUNT(*) as cnt FROM emotion_logs "
+            "WHERE session_id = ? GROUP BY emotion ORDER BY cnt DESC",
+            (session_id,),
+        ).fetchall()
+        emotion_counts = {row[0]: row[1] for row in rows}
+        total_logs = sum(emotion_counts.values())
+        dominant_emotion = rows[0][0] if rows else None
+
+        duration_sec = 0
+        if start_time and end_time:
+            start = datetime.fromisoformat(start_time)
+            end = datetime.fromisoformat(end_time)
+            duration_sec = int((end - start).total_seconds())
+
+        return {
+            "emotion_counts": emotion_counts,
+            "dominant_emotion": dominant_emotion,
+            "total_logs": total_logs,
+            "duration_sec": duration_sec,
+        }
+
+    def get_stats(self):
+        """전체 통계를 반환한다."""
+        self.flush()
+        total_sessions = self.conn.execute(
+            "SELECT COUNT(*) FROM sessions"
+        ).fetchone()[0]
+        total_logs = self.conn.execute(
+            "SELECT COUNT(*) FROM emotion_logs"
+        ).fetchone()[0]
+
+        rows = self.conn.execute(
+            "SELECT emotion, COUNT(*) FROM emotion_logs "
+            "GROUP BY emotion ORDER BY COUNT(*) DESC"
+        ).fetchall()
+        emotion_counts = {row[0]: row[1] for row in rows}
+
+        last_session = self.conn.execute(
+            "SELECT id, name, start_time, end_time FROM sessions "
+            "ORDER BY start_time DESC LIMIT 1"
+        ).fetchone()
+
+        return {
+            "total_sessions": total_sessions,
+            "total_logs": total_logs,
+            "emotion_counts": emotion_counts,
+            "last_session": {
+                "id": last_session[0],
+                "name": last_session[1],
+                "start_time": last_session[2],
+                "end_time": last_session[3],
+            } if last_session else None,
+        }
+
     # --- 조회 ---
 
     def get_logs(self, limit=None):
