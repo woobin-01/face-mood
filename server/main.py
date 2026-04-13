@@ -36,8 +36,8 @@ async def lifespan(app: FastAPI):
     startup 시 실제 모델을 로드한다. 테스트는 conftest.py에서 페이크를
     미리 주입하므로 load_models를 건너뛴다 (아래 조건문).
     """
-    if state._detector is None or state._classifier is None or state._tracker is None or state._analyzer is None:
-        logger.info("Loading models (detector, classifier, tracker, analyzer)...")
+    if state._detector is None or state._classifier is None or state._tracker is None or state._analyzer is None or state._logger is None:
+        logger.info("Loading models (detector, classifier, tracker, analyzer, logger)...")
         t0 = time.perf_counter()
         state.load_models()
         elapsed = time.perf_counter() - t0
@@ -45,6 +45,8 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("Models already present (test fakes); skipping load.")
     yield
+    if state._logger is not None:
+        state._logger.flush()
     logger.info("Server shutting down.")
 
 

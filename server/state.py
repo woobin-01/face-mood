@@ -2,7 +2,7 @@
 """모델 싱글톤 보관소.
 
 main.py의 lifespan에서 load_models()를 호출해 detector/classifier/
-tracker/analyzer를 1회 로드한다. WebSocket 핸들러는 get_*()로
+tracker/analyzer/logger를 1회 로드한다. WebSocket 핸들러는 get_*()로
 인스턴스를 가져온다.
 
 테스트에서는 _detector / _classifier 등에 페이크 객체를 직접 할당해
@@ -13,6 +13,7 @@ _detector = None
 _classifier = None
 _tracker = None
 _analyzer = None
+_logger = None
 
 
 def load_models() -> None:
@@ -22,16 +23,18 @@ def load_models() -> None:
     modules/* 의 무거운 import (mediapipe, torch, hsemotion)가
     트리거되지 않도록 하기 위함.
     """
-    global _detector, _classifier, _tracker, _analyzer
+    global _detector, _classifier, _tracker, _analyzer, _logger
     from modules.detector import FaceDetector
     from modules.classifier import EmotionClassifier
     from modules.face_tracker import FaceTracker
     from modules.landmark_analyzer import LandmarkAnalyzer
+    from modules.database import EmotionLogger
 
     _detector = FaceDetector()
     _classifier = EmotionClassifier()
     _tracker = FaceTracker()
     _analyzer = LandmarkAnalyzer()
+    _logger = EmotionLogger()
 
 
 def get_detector():
@@ -56,3 +59,9 @@ def get_analyzer():
     if _analyzer is None:
         raise RuntimeError("LandmarkAnalyzer가 로드되지 않았습니다. load_models() 또는 테스트 fixture를 확인하세요.")
     return _analyzer
+
+
+def get_logger():
+    if _logger is None:
+        raise RuntimeError("EmotionLogger가 로드되지 않았습니다. load_models() 또는 테스트 fixture를 확인하세요.")
+    return _logger

@@ -3,11 +3,16 @@
 
 - server.state에 페이크 detector/classifier/analyzer를 주입해 실제 모델 로딩을 우회.
 - tracker는 가벼우므로 실제 FaceTracker를 사용.
+- logger는 실제 EmotionLogger를 임시 DB로 사용.
 - pipeline.analyze_frame이 사용하는 인터페이스만 흉내냄.
 """
+import os
+import tempfile
+
 import pytest
 
 import server.state as state
+from modules.database import EmotionLogger
 from modules.face_tracker import FaceTracker
 
 
@@ -71,13 +76,19 @@ class FakeAnalyzer:
 
 @pytest.fixture(autouse=True)
 def fake_models():
-    """모든 테스트에서 server.state에 페이크 모델 + 실제 트래커를 주입."""
+    """모든 테스트에서 server.state에 페이크 모델 + 실제 트래커 + 임시 DB 로거를 주입."""
+    fd, db_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
     state._detector = FakeDetector()
     state._classifier = FakeClassifier()
     state._tracker = FaceTracker()
     state._analyzer = FakeAnalyzer()
+    state._logger = EmotionLogger(db_path=db_path)
     yield
+    state._logger.close()
+    os.unlink(db_path)
     state._detector = None
     state._classifier = None
     state._tracker = None
     state._analyzer = None
+    state._logger = None
