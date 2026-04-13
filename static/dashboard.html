@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>face-mood | 대시보드</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+<body>
+    <nav class="nav">
+        <span class="nav-brand">face-mood</span>
+        <div class="nav-links">
+            <a href="/" class="nav-link">실시간 모니터링</a>
+            <a href="/dashboard" class="nav-link active">대시보드</a>
+        </div>
+    </nav>
+
+    <main class="container">
+        <section class="summary-cards">
+            <div class="card">
+                <div class="card-label">총 세션</div>
+                <div class="card-value" id="stat-sessions">-</div>
+            </div>
+            <div class="card">
+                <div class="card-label">마지막 세션</div>
+                <div class="card-value" id="stat-last-session">-</div>
+            </div>
+            <div class="card">
+                <div class="card-label">주요 감정</div>
+                <div class="card-value" id="stat-dominant">-</div>
+            </div>
+        </section>
+
+        <section class="session-selector">
+            <label for="session-select">세션 선택</label>
+            <select id="session-select">
+                <option value="">세션을 선택하세요</option>
+            </select>
+        </section>
+
+        <section class="charts" id="charts-section" hidden>
+            <div class="chart-container">
+                <h3 class="chart-title">감정 분포</h3>
+                <canvas id="emotion-pie"></canvas>
+            </div>
+            <div class="chart-container">
+                <h3 class="chart-title">감정 타임라인</h3>
+                <canvas id="emotion-timeline"></canvas>
+            </div>
+        </section>
+
+        <section class="transitions-section" id="transitions-section" hidden>
+            <h3 class="chart-title">최근 감정 전환</h3>
+            <div class="transitions-list" id="transitions-list"></div>
+        </section>
+
+        <div class="empty-state" id="empty-state">
+            <p>세션을 선택하면 감정 통계가 표시됩니다.</p>
+        </div>
+    </main>
+
+    <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

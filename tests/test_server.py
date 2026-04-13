@@ -31,6 +31,13 @@ def test_health_endpoint():
     assert response.json() == {"status": "ok"}
 
 
+def test_dashboard_returns_html():
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert "대시보드" in response.text
+
+
 def test_root_serves_index_html():
     response = client.get("/")
     assert response.status_code == 200

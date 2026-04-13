@@ -66,6 +66,11 @@ async def health():
     return {"status": "ok"}
 
 
+@app.get("/dashboard")
+async def dashboard():
+    return FileResponse(STATIC_DIR / "dashboard.html")
+
+
 @app.get("/api/sessions")
 async def list_sessions():
     db = state.get_logger()
