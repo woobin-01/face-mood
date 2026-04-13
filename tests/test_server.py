@@ -145,3 +145,55 @@ def test_websocket_result_has_stage3_fields():
     assert isinstance(response["transitions"], list)
     assert isinstance(response["calibrating"], bool)
     assert isinstance(response["calibration_remaining"], int)
+
+
+# ---- WebSocket DB integration -------------------------------------------------
+
+
+def test_websocket_creates_session_on_connect():
+    """WebSocket 연결 시 세션이 생성된다."""
+    import server.state as state
+
+    jpeg = _make_jpeg_bytes()
+    with client.websocket_connect("/ws/video") as ws:
+        ws.send_bytes(jpeg)
+        ws.receive_json()
+
+    logger = state.get_logger()
+    logger.flush()
+    sessions = logger.get_sessions()
+    assert len(sessions) >= 1
+    assert sessions[0][1].startswith("Session ")
+
+
+def test_websocket_logs_emotions_to_db():
+    """WebSocket 프레임 처리 시 감정이 DB에 기록된다."""
+    import server.state as state
+
+    jpeg = _make_jpeg_bytes()
+    with client.websocket_connect("/ws/video") as ws:
+        for _ in range(3):
+            ws.send_bytes(jpeg)
+            ws.receive_json()
+
+    logger = state.get_logger()
+    logger.flush()
+    sessions = logger.get_sessions()
+    sid = sessions[0][0]
+    logs = logger.get_logs_between("2000-01-01", "2099-12-31", session_id=sid)
+    assert len(logs) >= 3
+
+
+def test_websocket_ends_session_on_disconnect():
+    """WebSocket 끊김 시 세션이 종료된다 (end_time 설정)."""
+    import server.state as state
+
+    jpeg = _make_jpeg_bytes()
+    with client.websocket_connect("/ws/video") as ws:
+        ws.send_bytes(jpeg)
+        ws.receive_json()
+
+    logger = state.get_logger()
+    logger.flush()
+    sessions = logger.get_sessions()
+    assert sessions[0][3] is not None  # end_time이 설정됨

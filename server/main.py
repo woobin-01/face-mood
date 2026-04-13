@@ -10,6 +10,7 @@ import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -83,6 +84,11 @@ async def video_socket(websocket: WebSocket):
     classifier = state.get_classifier()
     tracker = state.get_tracker()
     analyzer = state.get_analyzer()
+    db = state.get_logger()
+
+    session_name = f"Session {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+    session_id = db.start_session(session_name)
+    logger.info("Session started: %d (%s)", session_id, session_name)
 
     frame_count = 0
     window_ms = 0.0
@@ -119,6 +125,22 @@ async def video_socket(websocket: WebSocket):
                 continue
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
+            # DB 기록
+            for face in result.get("faces", []):
+                db.log(
+                    emotion=face["emotion"],
+                    face_id=face.get("id"),
+                    face_count=len(result["faces"]),
+                    session_id=session_id,
+                )
+            for tr in result.get("transitions", []):
+                db.log_transition(
+                    face_id=tr["face_id"],
+                    from_emotion=tr["from"],
+                    to_emotion=tr["to"],
+                    session_id=session_id,
+                )
+
             frame_count += 1
             window_ms += elapsed_ms
             if frame_count % PERF_LOG_EVERY == 0:
@@ -133,12 +155,15 @@ async def video_socket(websocket: WebSocket):
 
             await websocket.send_json(result)
     except WebSocketDisconnect:
+        db.end_session(session_id)
         logger.info(
-            "WebSocket disconnected: %s (total %d frames)",
+            "WebSocket disconnected: %s (session %d, total %d frames)",
             client,
+            session_id,
             frame_count,
         )
     except Exception:
+        db.end_session(session_id)
         logger.exception("video_socket unexpected error")
         try:
             await websocket.close()
