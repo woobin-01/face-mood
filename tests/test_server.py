@@ -56,6 +56,12 @@ def test_overlay_js_served():
     assert "Overlay" in response.text
 
 
+def test_dashboard_js_served():
+    response = client.get("/static/js/dashboard.js")
+    assert response.status_code == 200
+    assert "Chart" in response.text
+
+
 # ---- WebSocket /ws/video ----------------------------------------------------
 
 
