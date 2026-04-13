@@ -7,12 +7,14 @@
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
+    <nav class="nav">
+        <span class="nav-brand">face-mood</span>
+        <div class="nav-links">
+            <a href="/" class="nav-link active">실시간 모니터링</a>
+            <a href="/dashboard" class="nav-link">대시보드</a>
+        </div>
+    </nav>
     <main class="container">
-        <header>
-            <h1>face-mood</h1>
-            <p class="subtitle">로컬 처리 · 감정 메타데이터만 기록</p>
-        </header>
-
         <section class="camera-section">
             <div class="video-wrapper">
                 <video id="video" autoplay playsinline muted></video>
