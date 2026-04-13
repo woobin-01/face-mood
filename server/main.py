@@ -155,7 +155,6 @@ async def video_socket(websocket: WebSocket):
 
             await websocket.send_json(result)
     except WebSocketDisconnect:
-        db.end_session(session_id)
         logger.info(
             "WebSocket disconnected: %s (session %d, total %d frames)",
             client,
@@ -163,9 +162,10 @@ async def video_socket(websocket: WebSocket):
             frame_count,
         )
     except Exception:
-        db.end_session(session_id)
         logger.exception("video_socket unexpected error")
         try:
             await websocket.close()
         except Exception:
             pass
+    finally:
+        db.end_session(session_id)
