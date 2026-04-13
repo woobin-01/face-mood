@@ -292,3 +292,39 @@ def test_api_stats():
     assert data["total_sessions"] >= 1
     assert data["total_logs"] >= 3
     assert "emotion_counts" in data
+
+
+# ---- Integration: WebSocket → DB → API ----------------------------------------
+
+
+def test_full_flow_websocket_to_api():
+    """WebSocket으로 프레임을 보내면 API에서 세션 데이터를 조회할 수 있다."""
+    import server.state as state
+
+    jpeg = _make_jpeg_bytes()
+
+    # 1) WebSocket으로 프레임 전송
+    with client.websocket_connect("/ws/video") as ws:
+        for _ in range(5):
+            ws.send_bytes(jpeg)
+            ws.receive_json()
+
+    # 2) 세션 목록 조회
+    sessions = client.get("/api/sessions").json()
+    assert len(sessions) >= 1
+    sid = sessions[0]["id"]
+
+    # 3) 세션 상세 조회
+    detail = client.get(f"/api/sessions/{sid}").json()
+    assert detail["summary"]["total_logs"] >= 5
+    assert detail["summary"]["dominant_emotion"] == "Happy"
+
+    # 4) 감정 로그 조회
+    emotions = client.get(f"/api/sessions/{sid}/emotions").json()
+    assert len(emotions) >= 5
+    assert all(e["emotion"] == "Happy" for e in emotions)
+
+    # 5) 통계 조회
+    stats = client.get("/api/stats").json()
+    assert stats["total_sessions"] >= 1
+    assert stats["total_logs"] >= 5
